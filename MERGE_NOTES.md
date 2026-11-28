@@ -1,0 +1,48 @@
+# Merge notes (reports module)
+
+## Stack
+- Node + Express, ES Modules, Prisma 6, MySQL (port 3307 locally, database `nestcare`).
+- Everything for reports lives in `src/modules/reports` and `src/modules/files`.
+- Background jobs live in `src/jobs`. Docs live in `src/docs/openapi.yaml` (served at `/docs`).
+
+## Temporary pieces that must be replaced when merging
+| Mine (temporary) | Replace with |
+|---|---|
+| `src/common/middleware/devAuth.js` (reads `x-user-id`) | `authenticate` and `authorize(...)` from `src/middleware/auth.js`. It must set `req.user = { id, role }`. |
+| `src/modules/notifications/notifier.js` (only logs) | Call `sendNotification(...)`. The jobs should use `sendNotificationOnce(...)`. |
+| `src/config/db.js` (named export `prisma`) | Export both named and default so both import styles work. |
+| Files stored in the local `uploads/` folder | Cloudinary or S3. `GET /files/:id` and the signed links stay the same. |
+| `User`, `Family`, `Child` in my schema | Her models. Mine are simplified copies. |
+
+## Schema additions to check against her schema
+- `Child.status` (`active` or `closed`), `Child.healthStatus`, `Child.medicalIntervalMonths`.
+- `Report`: `submittedBy` is optional, because jobs create pending reports before anyone submits.
+- `Report.periodMonth` is always the first day of the month.
+- `FormType`: `under_6` and `six_plus` (stored in MySQL as `6_plus` through `@map`).
+- Report columns I rely on: `formType`, `periodMonth`, `dueDate`, `status`, `remindersSent`, `needsAttention`, `formData`, `notes`, `submittedAt`.
+
+## Business rules implemented
+- The form for a monthly report is chosen by the child's age at `period_month`, not today. The cutoff age (6) is one constant in `src/common/constants/forms.js`.
+- `needs_attention` is calculated only in the backend from the flagged answers in `forms.config.js`.
+- If `safety_concern = yes`, `safety_details` is required (min 5 characters).
+- A new `needs_attention` report notifies the child's social worker immediately.
+- An incident report (`danger` or `death`) is submitted at once, flagged, and notifies the social worker.
+- Only the family submits reports. The specialist and admin can review. Reports of type `specialist` are hidden from the family.
+- A closed case (`child.status != active`) gets no new reports, no uploads and no reminders.
+
+## Scheduler (daily, `SCHEDULER_CRON`, default 08:00 Africa/Cairo)
+1. `createDueMonthlyReports`: monthly report, due on day 10.
+2. `createDueMedicalReports`: checkup every 6 months, or every 3 for chronic or critical children.
+3. `createDueSchoolReports`: by age and Egyptian school calendar (see `schedule.js` and `school.rules.js`).
+4. `processOverdueReports`: `reminders_sent` counts the steps: 0 -> 1 (family, day 1), 1 -> 2 (family, day 8), 2 -> 3 (specialist alert, day 15).
+- Each job is safe to run twice. Run the scheduler in one instance only.
+
+## Environment variables
+`PORT`, `NODE_ENV`, `DATABASE_URL`, `SCHEDULER_ENABLED`, `SCHEDULER_CRON`, `SCHEDULER_TIMEZONE`, `FILE_URL_SECRET` (required in production), `FILE_URL_TTL_SECONDS`.
+
+## Open questions
+- Who can close a case, and can the family still upload after it is closed?
+- Do we need `reviewed_at` and `last_reminder_at` columns?
+- Reminder wording per report type.
+- School reports: add an `education_stage` column on `children` instead of guessing from age.
+- Not built yet: specialist report, specialist reminders, visit reminders (they need the `visits` table).

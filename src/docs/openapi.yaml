@@ -1,0 +1,451 @@
+openapi: 3.0.3
+info:
+  title: NestCare API
+  version: 1.0.0
+  description: Child follow-up platform for foster families. Reports module.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: Health
+  - name: Reports
+  - name: Files
+components:
+  securitySchemes:
+    devUserId:
+      type: apiKey
+      in: header
+      name: x-user-id
+      description: Temporary authentication. Will be replaced by a JWT.
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    ReportSummary:
+      type: object
+      properties:
+        id: { type: integer, example: 5 }
+        type: { type: string, enum: [family_monthly, school, medical, incident, specialist] }
+        subtype: { type: string, nullable: true, example: exam_grades }
+        form_type: { type: string, nullable: true, enum: [under_6, 6_plus] }
+        period_month: { type: string, format: date, example: "2026-11-01" }
+        due_date: { type: string, format: date, nullable: true, example: "2026-11-15" }
+        status: { type: string, enum: [pending, submitted, late, reviewed] }
+        needs_attention: { type: boolean }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        files_count: { type: integer }
+    ReportDetails:
+      allOf:
+        - $ref: "#/components/schemas/ReportSummary"
+        - type: object
+          properties:
+            child:
+              type: object
+              properties:
+                id: { type: integer }
+                name: { type: string }
+            form_data: { type: object, nullable: true }
+            notes: { type: string, nullable: true }
+            files:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  file_type: { type: string, enum: [image, pdf, video] }
+                  url: { type: string, example: /files/1 }
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        total_pages: { type: integer }
+  parameters:
+    ChildId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found or not accessible by this user
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Server health check
+      responses:
+        "200":
+          description: Server is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /children/{id}/monthly-form:
+    get:
+      tags: [Reports]
+      summary: Get the monthly form for a child (chosen by age at the period month)
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ChildId"
+        - name: month
+          in: query
+          description: Period month (YYYY-MM). Defaults to the current month.
+          schema: { type: string, example: "2026-11" }
+      responses:
+        "200":
+          description: The form questions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  child:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                  period_month: { type: string, format: date }
+                  age_at_period: { type: integer }
+                  form_type: { type: string, enum: [under_6, 6_plus] }
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: general_health }
+                        label: { type: string }
+                        type: { type: string, enum: [choice, text] }
+                        required: { type: boolean }
+                        options:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              value: { type: string }
+                              label: { type: string }
+                        detailsField:
+                          type: object
+                          properties:
+                            id: { type: string, example: safety_details }
+                            requiredWhen: { type: string, example: "yes" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /children/{id}/reports:
+    get:
+      tags: [Reports]
+      summary: List a child's reports (paginated)
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ChildId"
+        - name: type
+          in: query
+          schema: { type: string, enum: [family_monthly, school, medical, incident, specialist] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, submitted, late, reviewed] }
+        - name: needs_attention
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: A page of reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ReportSummary" }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Reports]
+      summary: Create or submit a report (family only)
+      description: >
+        family_monthly is submitted with its answers. school and medical are created as pending
+        and completed by uploading files. incident is submitted immediately and notifies the specialist.
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ChildId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  title: family_monthly
+                  required: [type, form_data]
+                  properties:
+                    type: { type: string, enum: [family_monthly] }
+                    period_month: { type: string, example: "2026-11" }
+                    form_data:
+                      type: object
+                      example:
+                        general_health: normal
+                        medical_followup: on_time
+                        nutrition: good
+                        sleep_activity: normal
+                        emotional_state: calm
+                        safety_concern: "yes"
+                        safety_details: something happened at home
+                - type: object
+                  title: school or medical
+                  required: [type, subtype]
+                  properties:
+                    type: { type: string, enum: [school, medical] }
+                    subtype:
+                      type: string
+                      description: "school: exam_grades or enrollment_proof. medical: vaccine, checkup or diagnosis."
+                      example: exam_grades
+                    period_month: { type: string, example: "2026-11" }
+                    notes: { type: string }
+                - type: object
+                  title: incident
+                  required: [type, kind, description]
+                  properties:
+                    type: { type: string, enum: [incident] }
+                    kind: { type: string, enum: [danger, death] }
+                    description: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        "201":
+          description: Report created or submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  child_id: { type: integer }
+                  type: { type: string }
+                  subtype: { type: string, nullable: true }
+                  period_month: { type: string, format: date }
+                  status: { type: string }
+                  needs_attention: { type: boolean }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Only the family can submit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Already submitted for this month, or the case is closed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /reports/{id}:
+    get:
+      tags: [Reports]
+      summary: Get one report with its answers and files
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Report details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportDetails" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reports/{id}/files:
+    post:
+      tags: [Reports]
+      summary: Upload files to a school, medical or incident report (family only)
+      description: >
+        Accepts JPG, PNG or PDF, up to 5 files and 10 MB each. A pending or late report
+        becomes submitted after the first upload.
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, format: binary }
+      responses:
+        "201":
+          description: Files uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      type: { type: string }
+                      subtype: { type: string, nullable: true }
+                      status: { type: string }
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        file_type: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Only the family can upload files
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The case is closed or the report was already reviewed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /reports/{id}/review:
+    patch:
+      tags: [Reports]
+      summary: Mark a submitted report as reviewed (specialist or admin)
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Report reviewed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  type: { type: string }
+                  subtype: { type: string, nullable: true }
+                  status: { type: string, example: reviewed }
+                  needs_attention: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Only the specialist or admin can review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Only submitted reports can be reviewed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /files/{id}:
+    get:
+      tags: [Files]
+      summary: Download a file (ownership is checked)
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The file content
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /files/{id}/link:
+    post:
+      tags: [Files]
+      summary: Create a temporary link to a file (valid for a few minutes)
+      security: [{ devUserId: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: A signed temporary link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, example: "/files/1/content?expires=1790000000&sig=abc123" }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /files/{id}/content:
+    get:
+      tags: [Files]
+      summary: Open a file with a temporary signed link (no authentication header needed)
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+        - name: expires
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: sig
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The file content
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        "403":
+          description: Invalid or expired link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
