@@ -97,3 +97,9 @@ export function findOpenFileReport(childId, type, subtype, periodMonth) {
     where: { childId, type, subtype, periodMonth, status: { in: ["pending", "late"] } },
   });
 }
+export function findCompletedFileReport(childId, type, subtype, periodMonth) {
+  return prisma.report.findFirst({
+    where: { childId, type, subtype, periodMonth, status: { in: ["submitted", "reviewed"] } },
+    select: { id: true },
+  });
+}

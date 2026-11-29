@@ -14,7 +14,8 @@ import {
   createReportFiles,
   findReportsPage,
   findReportDetails,
-  findOpenFileReport
+  findOpenFileReport,
+  findCompletedFileReport
 } from "./reports.repository.js";
 import { getFormTypeForChild, getFormByType, toPublicForm } from "./forms.util.js";
 import { validateFormAnswers } from "./forms.validator.js";
@@ -136,6 +137,10 @@ const FILE_REPORT_SUBTYPES = {
   school: ["exam_grades", "enrollment_proof"],
   medical: ["vaccine", "checkup", "diagnosis"],
 };
+const ONE_PER_PERIOD = {
+  school: ["exam_grades", "enrollment_proof"],
+  medical: ["checkup"],
+};
 
 const NOTES_MAX_LENGTH = 1000;
 
@@ -168,6 +173,17 @@ async function createFileReport(user, childId, body) {
   }
 
   let report = await findOpenFileReport(child.id, body.type, body.subtype, periodMonth);
+
+  if (!report && ONE_PER_PERIOD[body.type]?.includes(body.subtype)) {
+    const done = await findCompletedFileReport(child.id, body.type, body.subtype, periodMonth);
+    if (done) {
+      throw new AppError(
+        409,
+        `A report of this type for this month already exists (report ${done.id}). Upload extra files to it instead.`
+      );
+    }
+  }
+
   if (report) {
     report = await updateReport(report.id, {
       submittedBy: user.id,
