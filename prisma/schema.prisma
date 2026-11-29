@@ -1,155 +1,109 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+import { PrismaClient } from "@prisma/client";
 
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+const prisma = new PrismaClient();
 
-generator client {
-  provider = "prisma-client-js"
+const PLACEHOLDER_HASH = "seed-placeholder-hash";
+
+async function createFamily(socialWorkerId, data) {
+  const user = await prisma.user.upsert({
+    where: { email: data.email },
+    update: {},
+    create: {
+      name: data.name,
+      email: data.email,
+      passwordHash: PLACEHOLDER_HASH,
+      role: "family",
+      phone: data.phone,
+    },
+  });
+
+  const family = await prisma.family.upsert({
+    where: { userId: user.id },
+    update: {},
+    create: {
+      userId: user.id,
+      socialWorkerId,
+      address: data.address,
+      phone: data.phone,
+    },
+  });
+
+  await prisma.child.upsert({
+    where: { familyId: family.id },
+    update: {},
+    create: {
+      familyId: family.id,
+      name: data.childName,
+      birthDate: new Date(data.birthDate),
+      gender: data.gender,
+    },
+  });
 }
 
-datasource db {
-  provider = "mysql"
-  url      = env("DATABASE_URL")
-}
-enum Role {
-  admin
-  social_worker
-  family
-}
+async function main() {
+  await prisma.user.upsert({
+    where: { email: "admin@nestcare.test" },
+    update: {},
+    create: {
+      name: "Admin",
+      email: "admin@nestcare.test",
+      passwordHash: PLACEHOLDER_HASH,
+      role: "admin",
+    },
+  });
 
-enum Gender {
-  male
-  female
-}
+  const worker = await prisma.user.upsert({
+    where: { email: "worker@nestcare.test" },
+    update: {},
+    create: {
+      name: "Social Worker One",
+      email: "worker@nestcare.test",
+      passwordHash: PLACEHOLDER_HASH,
+      role: "social_worker",
+      phone: "01000000001",
+    },
+  });
 
-enum HealthStatus {
-  normal
-  chronic
-  critical
-}
+  await createFamily(worker.id, {
+    name: "Family Under Six",
+    email: "family1@nestcare.test",
+    phone: "01000000002",
+    address: "Cairo",
+    childName: "Child Under Six",
+    birthDate: "2022-03-15",
+    gender: "female",
+  });
 
-enum ReportType {
-  family_monthly
-  school
-  medical
-  incident
-  specialist
-}
+  await createFamily(worker.id, {
+    name: "Family Six Plus",
+    email: "family2@nestcare.test",
+    phone: "01000000003",
+    address: "Giza",
+    childName: "Child Six Plus",
+    birthDate: "2014-09-10",
+    gender: "male",
+  });
 
-enum ReportSubtype {
-  vaccine
-  checkup
-  diagnosis
-  exam_grades
-  enrollment_proof
-}
+  const twoMonthsAgo = new Date();
+  twoMonthsAgo.setUTCMonth(twoMonthsAgo.getUTCMonth() - 2);
 
-enum FormType {
-  under_6
-  six_plus @map("6_plus")
-}
+  await createFamily(worker.id, {
+    name: "Family Baby",
+    email: "family3@nestcare.test",
+    phone: "01000000004",
+    address: "Alexandria",
+    childName: "Baby Two Months",
+    birthDate: twoMonthsAgo.toISOString().slice(0, 10),
+    gender: "female",
+  });
+  
 
-enum ReportStatus {
-  pending
-  submitted
-  late
-  reviewed
-}
-
-enum FileType {
-  image
-  pdf
-  video
-}
-
-model User {
-  id               Int      @id @default(autoincrement())
-  name             String
-  email            String   @unique
-  passwordHash     String   @map("password_hash")
-  role             Role
-  phone            String?
-  fcmToken         String?  @map("fcm_token")
-  isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at")
-
-  family           Family?  @relation("FamilyAccount")
-  assignedFamilies Family[] @relation("SocialWorkerFamilies")
-  submittedReports Report[]
-
-  @@map("users")
+  console.log("Seed done");
 }
 
-model Family {
-  id             Int      @id @default(autoincrement())
-  userId         Int      @unique @map("user_id")
-  socialWorkerId Int      @map("social_worker_id")
-  address        String?
-  phone          String?
-  createdAt      DateTime @default(now()) @map("created_at")
-
-  user           User     @relation("FamilyAccount", fields: [userId], references: [id])
-  socialWorker   User     @relation("SocialWorkerFamilies", fields: [socialWorkerId], references: [id])
-  child          Child?
-
-  @@map("families")
-}
-
-model Child {
-  id                    Int          @id @default(autoincrement())
-  familyId              Int          @unique @map("family_id")
-  name                  String
-  birthDate             DateTime     @map("birth_date") @db.Date
-  gender                Gender?
-   healthStatus          HealthStatus @default(normal) @map("health_status")
-  status                ChildStatus  @default(active)
-  medicalIntervalMonths Int          @default(6) @map("medical_interval_months")
-  createdAt             DateTime     @default(now()) @map("created_at")
-
-  family                Family       @relation(fields: [familyId], references: [id])
-  reports               Report[]
-
-  @@map("children")
-}
-
-model Report {
-  id             Int            @id @default(autoincrement())
-  childId        Int            @map("child_id")
-  submittedBy    Int?           @map("submitted_by")
-  type           ReportType
-  subtype        ReportSubtype?
-  formType       FormType?      @map("form_type")
-  periodMonth    DateTime?      @map("period_month") @db.Date
-  dueDate        DateTime?      @map("due_date") @db.Date
-  status         ReportStatus   @default(pending)
-  remindersSent  Int            @default(0) @map("reminders_sent")
-  needsAttention Boolean        @default(false) @map("needs_attention")
-  formData       Json?          @map("form_data")
-  notes          String?        @db.Text
-  submittedAt    DateTime?      @map("submitted_at")
-  createdAt      DateTime       @default(now()) @map("created_at")
-
-  child          Child          @relation(fields: [childId], references: [id])
-  submitter      User?          @relation(fields: [submittedBy], references: [id])
-  files          ReportFile[]
-
-  @@index([childId, type, periodMonth])
-  @@index([status, dueDate])
-  @@map("reports")
-}
-
-model ReportFile {
-  id       Int      @id @default(autoincrement())
-  reportId Int      @map("report_id")
-  fileUrl  String   @map("file_url")
-  fileType FileType @map("file_type")
-
-  report   Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
-
-  @@map("report_files")
-}
-enum ChildStatus {
-  active
-  closed
-}
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

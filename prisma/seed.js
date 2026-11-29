@@ -84,6 +84,19 @@ async function main() {
     gender: "male",
   });
 
+  const twoMonthsAgo = new Date();
+  twoMonthsAgo.setUTCMonth(twoMonthsAgo.getUTCMonth() - 2);
+
+  await createFamily(worker.id, {
+    name: "Family Baby",
+    email: "family3@nestcare.test",
+    phone: "01000000004",
+    address: "Alexandria",
+    childName: "Baby Two Months",
+    birthDate: twoMonthsAgo.toISOString().slice(0, 10),
+    gender: "female",
+  });
+
   console.log("Seed done");
 }
 

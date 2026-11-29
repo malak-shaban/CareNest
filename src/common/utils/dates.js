@@ -9,3 +9,9 @@ export function currentPeriodMonth() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
+export function dueDateWithMinimum(regularDueDate, now, minDays) {
+  const earliest = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + minDays)
+  );
+  return regularDueDate > earliest ? regularDueDate : earliest;
+}

@@ -1,0 +1,15 @@
+export const VACCINE_SCHEDULE = [
+  { code: "birth", name: "عند الولادة وأول شهر: الكبد الوبائي (ب) والدرن (BCG) وشلل الأطفال - الجرعة الصفرية", dueAfterMonths: 0 },
+  { code: "month_2", name: "الجرعة الأولى: شلل الأطفال (فم وحقن) والتطعيم الخماسي", dueAfterMonths: 2 },
+  { code: "month_4", name: "الجرعة الثانية: شلل الأطفال (فم وحقن) والتطعيم الخماسي", dueAfterMonths: 4 },
+  { code: "month_6", name: "الجرعة الثالثة: شلل الأطفال (فم وحقن) والخماسي وفيتامين أ", dueAfterMonths: 6 },
+  { code: "month_9", name: "الجرعة الرابعة: شلل الأطفال (فم)", dueAfterMonths: 9 },
+  { code: "month_12", name: "جرعة السنة: شلل الأطفال (فم) والحصبة والنكاف والحصبة الألمانية وفيتامين أ", dueAfterMonths: 12 },
+  { code: "month_18", name: "الجرعة المنشطة: شلل الأطفال (فم) والثلاثي والحصبة والنكاف والحصبة الألمانية وفيتامين أ", dueAfterMonths: 18 },
+  { code: "school_meningitis_4y", name: "التطعيم ضد الالتهاب السحائي (4 سنوات)", dueAfterMonths: 48 },
+  { code: "school_meningitis_6y", name: "التطعيم ضد الالتهاب السحائي (6 سنوات)", dueAfterMonths: 72 },
+  { code: "school_dt_7y", name: "التطعيم الثنائي: دفتيريا وتيتانوس (7 سنوات)", dueAfterMonths: 84 },
+  { code: "school_dt_10y", name: "التطعيم الثنائي: دفتيريا وتيتانوس (10 سنوات)", dueAfterMonths: 120 },
+  { code: "school_meningitis_12y", name: "التطعيم ضد الالتهاب السحائي (12 سنة)", dueAfterMonths: 144 },
+  { code: "school_meningitis_15y", name: "التطعيم ضد الالتهاب السحائي (15 سنة)", dueAfterMonths: 180 },
+];

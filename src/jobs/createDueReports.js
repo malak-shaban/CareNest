@@ -1,20 +1,25 @@
 import { prisma } from "../config/db.js";
-import { currentPeriodMonth } from "../common/utils/dates.js";
-import { MONTHLY_REPORT_DUE_DAY } from "../common/constants/schedule.js";
+import { currentPeriodMonth, dueDateWithMinimum } from "../common/utils/dates.js";
+import {
+  MONTHLY_REPORT_DUE_DAY,
+  NEW_REPORT_MIN_DAYS,
+} from "../common/constants/schedule.js";
 
-function dueDateFor(periodMonth) {
+function regularDueDate(periodMonth) {
   return new Date(
-    Date.UTC(
-      periodMonth.getUTCFullYear(),
-      periodMonth.getUTCMonth(),
-      MONTHLY_REPORT_DUE_DAY
-    )
+    Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth(), MONTHLY_REPORT_DUE_DAY)
   );
 }
 
-export async function createDueMonthlyReports(periodMonth = currentPeriodMonth()) {
+export async function createDueMonthlyReports(
+  periodMonth = currentPeriodMonth(),
+  now = new Date(),
+  { childId } = {}
+) {
+  const dueDate = dueDateWithMinimum(regularDueDate(periodMonth), now, NEW_REPORT_MIN_DAYS);
+
   const children = await prisma.child.findMany({
-    where: { status: "active" },
+    where: { status: "active", ...(childId !== undefined && { id: childId }) },
     select: { id: true },
   });
 
@@ -32,7 +37,7 @@ export async function createDueMonthlyReports(periodMonth = currentPeriodMonth()
         childId: child.id,
         type: "family_monthly",
         periodMonth,
-        dueDate: dueDateFor(periodMonth),
+        dueDate,
         status: "pending",
       },
     });

@@ -6,8 +6,9 @@ import {
   daysOverdue,
   nextReminderStep,
 } from "../modules/reports/reminders.rules.js";
+import { describeReport } from "../modules/reports/reminders.messages.js";
 
-export async function processOverdueReports(now = new Date()) {
+export async function processOverdueReports(now = new Date(), { childId } = {}) {
   const today = startOfUTCDay(now);
 
   const reports = await prisma.report.findMany({
@@ -16,9 +17,13 @@ export async function processOverdueReports(now = new Date()) {
       status: { in: ["pending", "late"] },
       remindersSent: { lt: REMINDER_STEPS.length },
       child: { status: "active" },
+      ...(childId !== undefined && { childId }),
     },
     select: {
       id: true,
+      type: true,
+      subtype: true,
+      formData: true,
       dueDate: true,
       remindersSent: true,
       child: {
@@ -47,13 +52,14 @@ export async function processOverdueReports(now = new Date()) {
     if (claimed.count === 0) continue;
 
     const { name, family } = report.child;
+    const label = describeReport(report);
 
     try {
       if (step.action === "family_reminder") {
         await notify(family.userId, {
           type: "report_overdue",
           title: "تقرير متأخر",
-          body: `التقرير المطلوب للطفل ${name} لم يتم رفعه بعد، برجاء رفعه في أقرب وقت`,
+          body: `${label} المطلوب للطفل ${name} لم يتم رفعه بعد، برجاء رفعه في أقرب وقت`,
           relatedType: "report",
           relatedId: report.id,
         });
@@ -62,7 +68,7 @@ export async function processOverdueReports(now = new Date()) {
         await notify(family.socialWorkerId, {
           type: "report_overdue_escalation",
           title: "أسرة لم ترفع التقرير",
-          body: `الأسرة لم ترفع التقرير المطلوب للطفل ${name} رغم التذكيرين`,
+          body: `الأسرة لم ترفع ${label} المطلوب للطفل ${name} رغم التذكيرين`,
           relatedType: "report",
           relatedId: report.id,
         });

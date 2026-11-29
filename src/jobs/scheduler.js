@@ -4,6 +4,7 @@ import { createDueMonthlyReports } from "./createDueReports.js";
 import { processOverdueReports } from "./processOverdueReports.js";
 import { createDueMedicalReports } from "./createMedicalReports.js";
 import { createDueSchoolReports } from "./createSchoolReports.js";
+import { createDueVaccineReports } from "./createVaccineReports.js";
 
 let running = false;
 
@@ -22,6 +23,7 @@ export async function runDailyJobs() {
     await runStep("createDueMonthlyReports", () => createDueMonthlyReports());
     await runStep("createDueMedicalReports", () => createDueMedicalReports());
     await runStep("createDueSchoolReports", () => createDueSchoolReports());
+    await runStep("createDueVaccineReports", () => createDueVaccineReports());
     await runStep("processOverdueReports", () => processOverdueReports());
   } finally {
     running = false;
