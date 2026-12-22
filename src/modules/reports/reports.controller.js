@@ -1,5 +1,4 @@
-import { removeFiles } from "../../config/upload.js";
-import { AppError } from "../../common/utils/errors.js";
+import { removeFiles, assertRealFileTypes } from "../../config/upload.js"; import { AppError } from "../../common/utils/errors.js";
 import * as reportsService from "./reports.service.js";
 
 function parseChildId(value) {
@@ -32,6 +31,7 @@ export async function submitReport(req, res, next) {
 export async function uploadFiles(req, res, next) {
   try {
     const reportId = parseChildId(req.params.id);
+    await assertRealFileTypes(req.files);
     const data = await reportsService.addFilesToReport(req.user, reportId, req.files ?? []);
     res.status(201).json(data);
   } catch (err) {
