@@ -15,6 +15,7 @@ import {
   findReportsPage,
   findReportDetails,
   findOpenFileReport,
+  closeChildCase,
   findCompletedFileReport
 } from "./reports.repository.js";
 import { getFormTypeForChild, getFormByType, toPublicForm } from "./forms.util.js";
@@ -421,6 +422,9 @@ async function createIncidentReport(user, childId, body) {
     formData: { kind: body.kind, description },
     submittedAt: new Date(),
   });
+  if (body.kind === "death") {
+    await closeChildCase(child.id);
+  }
 
   try {
     await notify(child.family.socialWorkerId, {
