@@ -103,3 +103,6 @@ export function findCompletedFileReport(childId, type, subtype, periodMonth) {
     select: { id: true },
   });
 }
+export function closeChildCase(id) {
+  return prisma.child.update({ where: { id }, data: { status: "closed" } });
+}
